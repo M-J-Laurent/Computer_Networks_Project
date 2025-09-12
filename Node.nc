@@ -22,6 +22,8 @@ module Node{
    uses interface SimpleSend as Sender;
 
    uses interface CommandHandler;
+
+   // uses interface NeighborDiscovery;
 }
 
 implementation{
@@ -32,6 +34,10 @@ implementation{
 
    event void Boot.booted(){
       call AMControl.start();
+
+      
+      // call NeighborDiscovery.findNeighbors();
+
 
       dbg(GENERAL_CHANNEL, "Booted\n");
    }
