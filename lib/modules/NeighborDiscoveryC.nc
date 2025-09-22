@@ -1,15 +1,26 @@
+#include <Timer.h>
+#include "../includes/CommandMsg.h"
+#include "../includes/packet.h"
 
-generic configuration NeighborDiscoveryC(int channel){
+
+configuration NeighborDiscoveryC{
    provides interface NeighborDiscovery;
 }
 
 implementation{
-    components New NeighborDiscoveryP();
-    NeighborDiscovery = NeighborDiscoveryP.NeighborDiscovery;
+    components NeighborDiscoveryP;
+    NeighborDiscovery = NeighborDiscoveryP;
 
    components new TimerMilliC() as neighborTimer;
-   NiehgborDiscoveryP.neighborTimer -> neihgborTimer;
+   NeighborDiscoveryP.neighborTimer -> neighborTimer;
 
-   components RandomC as Random;;
+   components RandomC as Random;
    NeighborDiscoveryP.Random -> Random;
+
+   components new SimpleSendC(AM_PACK) as SimpleSend;
+   NeighborDiscoveryP.SimpleSend -> SimpleSend;
+
+   components new AMReceiverC(AM_PACK) as NeighborDiscoveryReceive;
+   NeighborDiscoveryP.Receive -> NeighborDiscoveryReceive;
+
 }

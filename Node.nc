@@ -23,7 +23,8 @@ module Node{
 
    uses interface CommandHandler;
 
-   // uses interface NeighborDiscovery;
+   uses interface NeighborDiscovery;
+   uses interface Flooding;
 }
 
 implementation{
@@ -36,7 +37,7 @@ implementation{
       call AMControl.start();
 
       
-      // call NeighborDiscovery.findNeighbors();
+      call NeighborDiscovery.findNeighbors();
 
 
       dbg(GENERAL_CHANNEL, "Booted\n");
@@ -69,6 +70,7 @@ implementation{
       dbg(GENERAL_CHANNEL, "PING EVENT \n");
       makePack(&sendPackage, TOS_NODE_ID, destination, 0, 0, 0, payload, PACKET_MAX_PAYLOAD_SIZE);
       call Sender.send(sendPackage, destination);
+      call Flooding.send();
    }
 
    event void CommandHandler.printNeighbors(){}
