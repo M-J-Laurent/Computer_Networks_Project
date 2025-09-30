@@ -16,9 +16,8 @@ implementation{
     uint8_t payloadSearch[3]={'N','D','S'};
     uint8_t payloadReply[3]={'N','D','R'};
     uint16_t sequenceNum=0;
-    uint16_t lastprint=0;
 
-    int NeighborTable[100][4];//[neighborID, connects, strength, status]
+    int NeighborTable[100][7];//[neighborID, attempts, connects, strength, expectedReplySeq, replyStrength, status]
     int numOfNeighbors=0;
 
     int strengthThreshold=20;
@@ -39,8 +38,8 @@ implementation{
         call neighborTimer.startPeriodic(100+ (call Random.rand16() %300));// forces a loop where the timer is fired 
         // periodically so it calls the event that calls the task that calls search again
     
-        sequenceNum+=1;
-        makePack(&discoveryPack,TOS_NODE_ID, AM_BROADCAST_ADDR,0,0,0, payloadSearch, 3);
+        sequenceNum++;
+        makePack(&discoveryPack,TOS_NODE_ID, AM_BROADCAST_ADDR,0,0,sequenceNum, payloadSearch, 3);
         call SimpleSend.send(discoveryPack, AM_BROADCAST_ADDR);
         
     }
@@ -57,10 +56,7 @@ implementation{
                 neighborIndex=i;
                 break;
             }
-            NeighborTable[i][2]=(NeighborTable[i][1]/((float)sequenceNum))*100;
-            NeighborTable[i][3]=(NeighborTable[i][2]>strengthThreshold) ? 1 : 0;
-        }
-        if(!contains){//if not already in table add it
+        if(neighborIndex!=-1){//if not already in table add it
             NeighborTable[numOfNeighbors][0] = recievedDiscoveryPack->src;
             NeighborTable[numOfNeighbors][1] = 1;
             NeighborTable[numOfNeighbors][2] = (int)((1.0 / sequenceNum) * 100);
@@ -77,17 +73,42 @@ implementation{
 
     
     command void NeighborDiscovery.receiveDiscovery(pack* recievedPack){
+        int neighborIndex;
         if ((char)recievedPack->payload[2]=='S'){
-            makePack(&discoveryPack,TOS_NODE_ID, recievedPack->src,0,1,0, payloadReply, 3);
+            makePack(&discoveryPack,TOS_NODE_ID, recievedPack->src,0,1,recievedPack->seq, payloadReply, 3);
             call SimpleSend.send(discoveryPack, recievedPack->src);
         }
         else if ((char)recievedPack->payload[2]=='R'){
             recievedDiscoveryPack=recievedPack;
-            post updateTable();
-        }
-        if (sequenceNum-lastprint>10){
-            // call NeighborDiscovery.printNeighbors();
-            lastprint=sequenceNum;
+            neighborIndex=-1;
+            for (i=0; i<numOfNeighbors;i++){ // search for the neighbor in table
+                if(NeighborTable[i][0]==recievedDiscoveryPack->src){
+                    neighborIndex=i;
+                    break;
+            }
+            }
+            if(neighborIndex!=-1){//if not already in table add it
+                if (numOfNeighbors==100){//check if we will exceed our NeighborTable capacity
+                    dbg(NEIGHBOR_CHANNEL,"Too many neighbors");
+                    return;
+                }
+                NeighborTable[numOfNeighbors][0] = recievedDiscoveryPack->src;
+                NeighborTable[numOfNeighbors][1] = 0;   //incremented by probes
+                NeighborTable[numOfNeighbors][2] = 0;   //incremented by probes
+                NeighborTable[numOfNeighbors][3] = 50;  //nuetral guestimate
+                NeighborTable[numOfNeighbors][4] = recievedPack->seq; //expected a reply from this exact reply and we will increment when probing
+                NeighborTable[numOfNeighbors][5] = 100; //we did get a reply
+                NeighborTable[numOfNeighbors][6] = (recievedPack->seq<5) ? 1 : 0; //if not a reply from the first 5 probes it is automatically disabled
+                numOfNeighbors++;
+            }
+            else{// if in table update values
+                if(recievedPack->seq == NeighborTable[numOfNeighbors][4]){ //reply on time
+                    NeighborTable[numOfNeighbors][5] = 100;
+                }
+                else if(recievedPack->seq >= NeighborTable[numOfNeighbors][4]){
+                    NeighborTable[numOfNeighbors][5] = (1.0/(recievedPack->seq-NeighborTable[numOfNeighbors][4]))*100;
+                }
+            }
         }
     }
 
