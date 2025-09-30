@@ -5,5 +5,5 @@ start:
 	docker attach CSE_160_p0
 
 run:
-	../make micaz sim
+	make -C ../ micaz sim
 	python pingTest.py

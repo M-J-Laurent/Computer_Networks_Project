@@ -20,7 +20,4 @@ implementation{
    components new SimpleSendC(AM_PACK) as SimpleSend;
    NeighborDiscoveryP.SimpleSend -> SimpleSend;
 
-   components new AMReceiverC(AM_PACK) as NeighborDiscoveryReceive;
-   NeighborDiscoveryP.Receive -> NeighborDiscoveryReceive;
-
 }

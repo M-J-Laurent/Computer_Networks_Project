@@ -55,10 +55,19 @@ implementation{
    event void AMControl.stopDone(error_t err){}
 
    event message_t* Receive.receive(message_t* msg, void* payload, uint8_t len){
-      dbg(GENERAL_CHANNEL, "Packet Received\n");
       if(len==sizeof(pack)){
          pack* myMsg=(pack*) payload;
-         dbg(GENERAL_CHANNEL, "Package Payload: %s\n", myMsg->payload);
+         if ((char)myMsg->payload[0]=='N' && (char)myMsg->payload[1]=='D'){
+            call NeighborDiscovery.receiveDiscovery(myMsg);
+         }
+         else if((char)myMsg->payload[4]=='F'){
+            call Flooding.recieve(myMsg);
+         }
+         else{
+            dbg(GENERAL_CHANNEL, "Packet Received\n");
+            dbg(GENERAL_CHANNEL, "Package Payload: %s\n", myMsg->payload);
+            logPack(&myMsg);
+         }
          return msg;
       }
       dbg(GENERAL_CHANNEL, "Unknown Packet Type %d\n", len);
@@ -69,11 +78,14 @@ implementation{
    event void CommandHandler.ping(uint16_t destination, uint8_t *payload){
       dbg(GENERAL_CHANNEL, "PING EVENT \n");
       makePack(&sendPackage, TOS_NODE_ID, destination, 0, 0, 0, payload, PACKET_MAX_PAYLOAD_SIZE);
-      call Sender.send(sendPackage, destination);
-      call Flooding.send();
+      // call Sender.send(sendPackage, destination);
+      call NeighborDiscovery.printNeighbors();
+      call Flooding.send(destination, payload);
    }
 
-   event void CommandHandler.printNeighbors(){}
+   event void CommandHandler.printNeighbors(){
+      call NeighborDiscovery.printNeighbors();
+   }
 
    event void CommandHandler.printRouteTable(){}
 
