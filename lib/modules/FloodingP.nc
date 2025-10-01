@@ -104,7 +104,7 @@ implementation{
         for (i=0;i<numOfNeighbors;i++){ //send to each neighbor
             inCache=0;
             neighborID = call NeighborDiscovery.getNeighborField(i,0);
-            neighborStatus = call NeighborDiscovery.getNeighborField(i,6);
+            neighborStatus = call NeighborDiscovery.getNeighborField(i,3);
 
             for (j=0; j<floodCacheSize;j++){//check if neighbor in cache
                 if (floodCache[j][0]==floodPack.src && 
