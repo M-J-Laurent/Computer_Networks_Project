@@ -36,7 +36,7 @@ implementation{
    event void Boot.booted(){
       call AMControl.start();
 
-      
+      //start neighbor discovery at boot time
       call NeighborDiscovery.findNeighbors();
 
 
@@ -61,6 +61,7 @@ implementation{
             call NeighborDiscovery.receiveDiscovery(myMsg);
          }
          else if((char)myMsg->payload[4]=='F'){
+            call NeighborDiscovery.printNeighbors();
             call Flooding.recieve(myMsg);
          }
          else{
@@ -78,7 +79,6 @@ implementation{
    event void CommandHandler.ping(uint16_t destination, uint8_t *payload){
       dbg(GENERAL_CHANNEL, "PING EVENT \n");
       makePack(&sendPackage, TOS_NODE_ID, destination, 0, 0, 0, payload, PACKET_MAX_PAYLOAD_SIZE);
-      // call Sender.send(sendPackage, destination);
       call Flooding.send(destination, payload);
       call NeighborDiscovery.printNeighbors();
    }
