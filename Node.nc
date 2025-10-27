@@ -13,6 +13,9 @@
 #include "includes/sendInfo.h"
 #include "includes/channels.h"
 
+#include "../../includes/LinkLayerProtocols.h"
+#include <string.h>
+
 module Node{
    uses interface Boot;
 
@@ -23,8 +26,10 @@ module Node{
 
    uses interface CommandHandler;
 
+
    uses interface NeighborDiscovery;
-   uses interface Flooding;
+   uses interface LinkStateRouting;
+   uses interface LinkLayer;
 }
 
 implementation{
@@ -55,20 +60,11 @@ implementation{
    event void AMControl.stopDone(error_t err){}
 
    event message_t* Receive.receive(message_t* msg, void* payload, uint8_t len){
+      pack* myMsg;
       if(len==sizeof(pack)){
-         pack* myMsg=(pack*) payload;
-         if ((char)myMsg->payload[0]=='N' && (char)myMsg->payload[1]=='D'){
-            call NeighborDiscovery.receiveDiscovery(myMsg);
-         }
-         else if((char)myMsg->payload[4]=='F'){
-            call NeighborDiscovery.printNeighbors();
-            call Flooding.recieve(myMsg);
-         }
-         else{
-            dbg(GENERAL_CHANNEL, "Packet Received\n");
-            dbg(GENERAL_CHANNEL, "Package Payload: %s\n", myMsg->payload);
-            logPack(&myMsg);
-         }
+         myMsg=(pack*) payload;
+         // dbg(FLOODING_CHANNEL, "recieved packet protocol is %d\n", myMsg->payload[0]);
+         call LinkLayer.receive(myMsg);
          return msg;
       }
       dbg(GENERAL_CHANNEL, "Unknown Packet Type %d\n", len);
@@ -78,9 +74,8 @@ implementation{
 
    event void CommandHandler.ping(uint16_t destination, uint8_t *payload){
       dbg(GENERAL_CHANNEL, "PING EVENT \n");
-      makePack(&sendPackage, TOS_NODE_ID, destination, 0, 0, 0, payload, PACKET_MAX_PAYLOAD_SIZE);
-      call Flooding.send(destination, payload);
-      call NeighborDiscovery.printNeighbors();
+      makePack(&sendPackage, TOS_NODE_ID, destination, 20, 0, 0, payload, PACKET_MAX_PAYLOAD_SIZE);
+      call LinkLayer.send(LL_PROTOCOL_PING, &sendPackage, destination);
    }
 
    event void CommandHandler.printNeighbors(){
@@ -100,6 +95,13 @@ implementation{
    event void CommandHandler.setAppServer(){}
 
    event void CommandHandler.setAppClient(){}
+
+   event void NeighborDiscovery.destabilized() {}
+
+    event void NeighborDiscovery.restabilized() {}
+
+    event void NeighborDiscovery.initialStabilization() {}
+
 
    void makePack(pack *Package, uint16_t src, uint16_t dest, uint16_t TTL, uint16_t protocol, uint16_t seq, uint8_t* payload, uint8_t length){
       Package->src = src;

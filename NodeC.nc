@@ -31,9 +31,9 @@ implementation {
     components CommandHandlerC;
     Node.CommandHandler -> CommandHandlerC;
 
+    components LinkLayerC;
+    Node.LinkLayer -> LinkLayerC;
+    
     components NeighborDiscoveryC;
     Node.NeighborDiscovery -> NeighborDiscoveryC;
-
-    components FloodingC;
-    Node.Flooding -> FloodingC;
 }

@@ -9,6 +9,8 @@ module FloodingP{
 
     uses interface NeighborDiscovery;
     uses interface SimpleSend;
+
+    uses interface LinkLayer;
 }
 
 implementation{
@@ -38,55 +40,65 @@ implementation{
 
     command void Flooding.send(uint16_t dest, uint8_t* dataToSend){
         int i;
-        dbg(FLOODING_CHANNEL, "Flood send command recieved\n");
-        //link layer data trick
+        dbg(FLOODING_CHANNEL, "Flood send command received\nFlood packet protocol is %d\n", dataToSend[0]);
+        // if (length+4+1>PACKET_MAX_PAYLOAD_SIZE){//+4 for data trick +1 for link layer
+        //     dbg(FLOODING_CHANNEL, "Flood Message is to large to send\n");
+        //     return;
+        // }
+        
+        //header
+        //data trick
         floodPayload=(hdr*)payloadSendBuff;
         floodPayload->src=TOS_NODE_ID;
         floodPayload->dest=dest;//doesnt matter as it will be overwritten in flood
 
-        //header data
-        floodPayload->data[0]='F';
-
         //data
-        for (i=0; i<strlen((char*)dataToSend);i++){
-            (floodPayload->data)[i+1]=dataToSend[i];//copy data to send to payload after the header
+        for (i=0; i<PACKET_MAX_PAYLOAD_SIZE-4;i++){
+            floodPayload->data[i]=dataToSend[i];//copy data to send to payload after the header
         }
-        (floodPayload->data)[i+1]='\0';//add nullptr
         makePack(&floodPack, TOS_NODE_ID, dest, 20,0, sequenceNum, (uint8_t*)floodPayload, PACKET_MAX_PAYLOAD_SIZE);
+        // dbg(FLOODING_CHANNEL, "Flood packet protocol is %d\n", floodPack.payload[4]);
         flood();
         sequenceNum++;
     }
 
-    command void Flooding.recieve(pack* recievedPack){
+    command void Flooding.receive(pack* receivedPack){
         int i;
         bool alreadySeen;
-        dbg(FLOODING_CHANNEL, "Flood recieve command recieved from Origin Node: %d\n", recievedPack->src);
+        dbg(FLOODING_CHANNEL, "Flood receive command received from Origin Node: %d\n", receivedPack->src);
 
         //save copy of packet
-        makePack(&floodPack, recievedPack->src, recievedPack->dest, recievedPack->TTL-1,0,recievedPack->seq, (uint8_t*)recievedPack->payload, PACKET_MAX_PAYLOAD_SIZE);
+        makePack(&floodPack, receivedPack->src, receivedPack->dest, receivedPack->TTL-1,0,receivedPack->seq, (uint8_t*)receivedPack->payload, PACKET_MAX_PAYLOAD_SIZE);
 
         //check if we have seen this already
-        alreadySeen=FALSE;
+        alreadySeen=0;
         for (i = 0; i < floodCacheSize; i++) {
             if (floodCache[i][0] == floodPack.src && // only care about origin and seq because that tells us if we have seen the packet at all
                 floodCache[i][1] == floodPack.seq) {
-                alreadySeen = TRUE;
+                alreadySeen = 1;
                 break;
             }
         }
         if (alreadySeen) return; //stop if we have seen this already
 
         if(floodPack.dest==TOS_NODE_ID){ //if we are the intended destination stop flooding
-            dbg(FLOODING_CHANNEL,"Recieved %s from Node: %d at Node: %d\n",(char*)((floodPack.payload)+5), floodPack.src, floodPack.dest );
-
+            // dbg(FLOODING_CHANNEL,"received %s from Node: %d at Node: %d\n",(char*)((floodPack.payload)+5), floodPack.src, floodPack.dest );
+            for (i=0; i< PACKET_MAX_PAYLOAD_SIZE-4; i++){
+                floodPack.payload[i]=floodPack.payload[i+4];
+            }
+            for (i=PACKET_MAX_PAYLOAD_SIZE-4; i< PACKET_MAX_PAYLOAD_SIZE; i++){
+                floodPack.payload[i]=0;
+            }
+            call LinkLayer.receive(&floodPack);
             return;
         }
         if(floodPack.TTL==1) return; // if the packet has finished its lifespan stop flooding
 
+
         //add packet to cache
-        floodCache[0][0]=floodPack.src;                         //origin
-        floodCache[0][1]=floodPack.seq;                         //sequence
-        floodCache[0][2]=((hdr*)(floodPack.payload))->src;      //neighborFrom
+        floodCache[floodCacheSize][0]=floodPack.src;                         //origin
+        floodCache[floodCacheSize][1]=floodPack.seq;                         //sequence
+        floodCache[floodCacheSize][2]=((hdr*)(floodPack.payload))->src;      //neighborFrom
         floodCacheSize=(floodCacheSize+1)%100;                  //directly prevents cache overflow and indirectly although not perfectly gets rid of old cache
 
         flood();
@@ -95,43 +107,53 @@ implementation{
 
     void flood(){
         int i, j;
+        uint32_t* neighborIDS;
         int numOfNeighbors;
-        int neighborID, neighborStatus;
+        int neighborStatus;
         bool inCache;
 
-        numOfNeighbors = call NeighborDiscovery.getNeighborTableSize();
+        neighborIDS= call NeighborDiscovery.getNeighborTableKeys();
+        numOfNeighbors= call NeighborDiscovery.getNeighborTableSize();
+
 
         for (i=0;i<numOfNeighbors;i++){ //send to each neighbor
+            neighborStatus = call NeighborDiscovery.isNeighborActive(neighborIDS[i]);
+            if (!neighborStatus)continue;//only care about sending to active neighbors
+            
             inCache=FALSE;
-            neighborID = call NeighborDiscovery.getNeighborField(i,0);
-            neighborStatus = call NeighborDiscovery.getNeighborField(i,3);
-
             for (j=0; j<floodCacheSize;j++){//check if neighbor in cache
                 if (floodCache[j][0]==floodPack.src && 
                     floodCache[j][1]==floodPack.seq && 
-                    floodCache[j][2]==neighborID){
+                    floodCache[j][2]==neighborIDS[i]){
                     inCache=TRUE;
                     break;
                 }
             }
-           
-            if(neighborStatus && !inCache){//if active neighbor and is not in cache send
+    
+            if(!inCache){//if not in cache send
                 //change link layer info
                 floodPayload=(hdr*)floodPack.payload;
                 floodPayload->src=TOS_NODE_ID;
-                floodPayload->dest=neighborID;
+                floodPayload->dest=neighborIDS[i];
                 
                 //update cache
                 floodCache[floodCacheSize][0]=floodPack.src;        //origin
                 floodCache[floodCacheSize][1]=floodPack.seq;        //sequence
-                floodCache[floodCacheSize][2]=neighborID;           //neighborFrom
+                floodCache[floodCacheSize][2]=neighborIDS[i];           //neighborFrom
                 floodCacheSize=(floodCacheSize+1)%100;              //directly prevents cache overflow and indirectly although not perfectly gets rid of old cache
 
                 //send
-                call SimpleSend.send(floodPack, neighborID);
+                // dbg(FLOODING_CHANNEL, "Flood packet being sent onto link layer has protocol %d\n", floodPack.payload[4]);
+                call LinkLayer.send(LL_PROTOCOL_FLD,&floodPack,floodPayload->dest);
             }
         }
     }
+
+    event void NeighborDiscovery.destabilized() {}
+
+    event void NeighborDiscovery.restabilized() {}
+
+    event void NeighborDiscovery.initialStabilization() {}
 
     void makePack(pack *Package, uint16_t src, uint16_t dest, uint16_t TTL, uint16_t protocol, uint16_t seq, uint8_t* payload, uint8_t length){
       Package->src = src;

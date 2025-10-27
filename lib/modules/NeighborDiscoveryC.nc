@@ -17,7 +17,9 @@ implementation{
    components RandomC as Random;
    NeighborDiscoveryP.Random -> Random;
 
-   components new SimpleSendC(AM_PACK) as SimpleSend;
-   NeighborDiscoveryP.SimpleSend -> SimpleSend;
+   components new HashmapC(NeighborEntry, 100) as neighborTable;
+   NeighborDiscoveryP.neighborTable -> neighborTable;
 
+   components LinkLayerC;
+   NeighborDiscoveryP.LinkLayer -> LinkLayerC;
 }
