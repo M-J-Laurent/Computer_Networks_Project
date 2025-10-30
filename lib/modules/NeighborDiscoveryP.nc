@@ -43,7 +43,7 @@ implementation{
     // signals
     bool isInitialyStabalized=0;
     int updatesSinceDestabilization=-1;
-    const int updatesToStabilization=10;
+    const int updatesToStabilization=15;
     
     //functions
     void makePack(pack *Package, uint16_t src, uint16_t dest, uint16_t TTL, uint16_t Protocol, uint16_t seq, uint8_t *payload, uint8_t length);
@@ -82,7 +82,7 @@ implementation{
             // account for the fact that it is possible that you got more than one responce with one round
             currentEntry.Entries[NT_STRENGTH]=(currentEntry.Entries[NT_STRENGTH]>100) ? 100 : currentEntry.Entries[NT_STRENGTH];
             status = (currentEntry.Entries[NT_STRENGTH]>strengthThreshold) ? 1 : 0; //determine status
-            if (currentEntry.Entries[NT_STATUS]!=status){
+            if (currentEntry.Entries[NT_STATUS]==!status){
                 signal NeighborDiscovery.destabilized();
                 updatesSinceDestabilization=0;
             }
@@ -127,7 +127,7 @@ implementation{
                 currentEntry.Entries[NT_CONNECTS] = 1;                       //connects
                 currentEntry.Entries[NT_RESPONDED] = 1;                      //responded 
                 currentEntry.Entries[NT_STRENGTH] = 50;                      //nuetral guestimate of strength
-                currentEntry.Entries[NT_STATUS] = (recieveSeq<5) ? 1 : 0;    //if not a reply from the first 5 probes it is automatically disabled
+                currentEntry.Entries[NT_STATUS] = (attemptedConnects==1) ? 1 : 0;    //if not a reply from the first 5 probes it is automatically disabled
                 call neighborTable.insert(recieveSrc, currentEntry);
             }
             repliesSinceUpdate++;

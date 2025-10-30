@@ -20,15 +20,17 @@ def main():
     s.addChannel(s.COMMAND_CHANNEL);
     s.addChannel(s.GENERAL_CHANNEL);
     s.addChannel(s.NEIGHBOR_CHANNEL);
-    s.addChannel(s.FLOODING_CHANNEL);
+    # s.addChannel(s.FLOODING_CHANNEL);
+    s.addChannel(s.ROUTING_CHANNEL);
 
     # After sending a ping, simulate a little to prevent collision.
     s.runTime(100);
+
     s.neighborDMP(5);
-    s.runTime(5);
+    s.runTime(2);
 
     s.ping(3, 19, "Test1");
-    s.runTime(100);
+    s.runTime(20);
 
     s.moteOff(5);
     s.runTime(10);
@@ -37,7 +39,7 @@ def main():
     s.runTime(20);
 
     s.neighborDMP(6);
-    s.runTime(20);
+    s.runTime(2);
 
 if __name__ == '__main__':
     main()

@@ -10,6 +10,7 @@ module LinkLayerP{
 
     uses interface Flooding;
     uses interface SimpleSend;
+    uses interface IP;
 }
 
 implementation{
@@ -35,7 +36,7 @@ implementation{
         makePack(&sendLLPack, sendPack->src, sendPack->dest, sendPack->TTL, sendPack->protocol, sendPack->seq, sendLLPayload, PACKET_MAX_PAYLOAD_SIZE);
 
         if (LLprotocol==LL_PROTOCOL_PING){
-            call Flooding.send(dest, (uint8_t*)sendLLPack.payload);
+            call IP.send(dest, sendLLPack);
         }
         else if (LLprotocol==LL_PROTOCOL_ND){
             call SimpleSend.send(sendLLPack, dest);
@@ -48,7 +49,10 @@ implementation{
             }
         }
         else if (LLprotocol==LL_PROTOCOL_LS){
-            call Flooding.send(dest, (uint8_t*)sendLLPack.payload);
+            call Flooding.send(dest, sendLLPack);
+        }
+        else if(LLprotocol==LL_PROTOCOL_IP){
+            call SimpleSend.send(sendLLPack, dest);
         }
     }
     command void LinkLayer.receive(pack *receivedLLPack){
@@ -75,6 +79,9 @@ implementation{
         }
         else if (receivedPackProtocol==LL_PROTOCOL_LS){
             call LinkStateRouting.receive(recievedPack);
+        }
+        else if (receivedPackProtocol==LL_PROTOCOL_IP){
+            call IP.receive(recievedPack);
         }
     }
 

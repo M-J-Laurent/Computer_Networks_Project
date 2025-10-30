@@ -20,32 +20,39 @@ implementation{
         uint8_t data[0];
     }hdr;
     //packet variables
-    pack floodPack;
+    pack floodPacksToProcess[256];
+    int lengthOfProcessQueue=0;
     uint16_t sequenceNum=0;
 
     hdr* floodPayload;
-    uint8_t payloadSendBuff[PACKET_MAX_PAYLOAD_SIZE];
     
 
     //Cache
-    uint16_t floodCache[100][3];//[origin, sequence, NeighborFrom]
+    uint16_t floodCache[256][3];//[origin, sequence, NeighborFrom]
     int floodCacheSize=0;
     
     //functions
     void makePack(pack *Package, uint16_t src, uint16_t dest, uint16_t TTL, uint16_t Protocol, uint16_t seq, uint8_t *payload, uint8_t length);
-    void flood();
 
-    
+    task void processFloodPackets(){
+        pack currentPackToProcess;
+        while(lengthOfProcessQueue>0){
+            currentPackToProcess=call Flooding.removePackFromQueue();
+            call Flooding.flood(currentPackToProcess);
+        }
+    }
 
 
-    command void Flooding.send(uint16_t dest, uint8_t* dataToSend){
+    command void Flooding.send(uint16_t dest, pack dataPack){
         int i;
-        dbg(FLOODING_CHANNEL, "Flood send command received\nFlood packet protocol is %d\n", dataToSend[0]);
+        uint8_t payloadSendBuff[PACKET_MAX_PAYLOAD_SIZE];
+
+        dbg(FLOODING_CHANNEL, "Flood send command received at origin %d\n",TOS_NODE_ID);
         // if (length+4+1>PACKET_MAX_PAYLOAD_SIZE){//+4 for data trick +1 for link layer
         //     dbg(FLOODING_CHANNEL, "Flood Message is to large to send\n");
         //     return;
         // }
-        
+
         //header
         //data trick
         floodPayload=(hdr*)payloadSendBuff;
@@ -54,58 +61,82 @@ implementation{
 
         //data
         for (i=0; i<PACKET_MAX_PAYLOAD_SIZE-4;i++){
-            floodPayload->data[i]=dataToSend[i];//copy data to send to payload after the header
+            floodPayload->data[i]=(uint8_t)dataPack.payload[i];//copy data to send to payload after the header
         }
-        makePack(&floodPack, TOS_NODE_ID, dest, 20,0, sequenceNum, (uint8_t*)floodPayload, PACKET_MAX_PAYLOAD_SIZE);
-        // dbg(FLOODING_CHANNEL, "Flood packet protocol is %d\n", floodPack.payload[4]);
-        flood();
+
+        makePack(&dataPack, TOS_NODE_ID, dest, 20, dataPack.protocol, sequenceNum, (uint8_t*)floodPayload, PACKET_MAX_PAYLOAD_SIZE);
+        if (lengthOfProcessQueue==256) {
+            dbg(FLOODING_CHANNEL, "To many flood packets to process dropping packets.");
+            return;
+        }
+        floodPacksToProcess[lengthOfProcessQueue]=dataPack;
+        lengthOfProcessQueue++;
+        if(lengthOfProcessQueue==1) post processFloodPackets();//if the queue was empty and we just added something start processing the queue
         sequenceNum++;
     }
 
     command void Flooding.receive(pack* receivedPack){
         int i;
         bool alreadySeen;
+        pack receivePack;
+        pack receiveFLDPack;
         dbg(FLOODING_CHANNEL, "Flood receive command received from Origin Node: %d\n", receivedPack->src);
 
         //save copy of packet
-        makePack(&floodPack, receivedPack->src, receivedPack->dest, receivedPack->TTL-1,0,receivedPack->seq, (uint8_t*)receivedPack->payload, PACKET_MAX_PAYLOAD_SIZE);
+        makePack(&receiveFLDPack, receivedPack->src, receivedPack->dest, receivedPack->TTL-1,receivedPack->protocol,receivedPack->seq, (uint8_t*)receivedPack->payload, PACKET_MAX_PAYLOAD_SIZE);
+        makePack(&receivePack, receiveFLDPack.src, receiveFLDPack.dest, receiveFLDPack.TTL-1,receiveFLDPack.protocol,receiveFLDPack.seq, (uint8_t*)receiveFLDPack.payload, PACKET_MAX_PAYLOAD_SIZE);
 
         //check if we have seen this already
+        // if (receiveFLDPack.protocol==PROTOCOL_LINKSTATE && receiveFLDPack.src==6) dbg(FLOODING_CHANNEL, "receive link state flooding from origin 6\n");
         alreadySeen=0;
         for (i = 0; i < floodCacheSize; i++) {
-            if (floodCache[i][0] == floodPack.src && // only care about origin and seq because that tells us if we have seen the packet at all
-                floodCache[i][1] == floodPack.seq) {
+            if (floodCache[i][0] == receiveFLDPack.src && // only care about origin and seq because that tells us if we have seen the packet at all
+                floodCache[i][1] == receiveFLDPack.seq) {
                 alreadySeen = 1;
                 break;
             }
         }
         if (alreadySeen) return; //stop if we have seen this already
-
-        if(floodPack.dest==TOS_NODE_ID){ //if we are the intended destination stop flooding
-            // dbg(FLOODING_CHANNEL,"received %s from Node: %d at Node: %d\n",(char*)((floodPack.payload)+5), floodPack.src, floodPack.dest );
-            for (i=0; i< PACKET_MAX_PAYLOAD_SIZE-4; i++){
-                floodPack.payload[i]=floodPack.payload[i+4];
+        if (receiveFLDPack.protocol==PROTOCOL_LINKSTATE && receiveFLDPack.src==6) dbg(FLOODING_CHANNEL, "got here\n");
+        if(receivePack.dest==TOS_NODE_ID || receivePack.dest==AM_BROADCAST_ADDR){ //if we are the intended destination stop flooding
+            for (i=0; i< PACKET_MAX_PAYLOAD_SIZE-4; i++){//get rid of flood header
+                receivePack.payload[i]=receivePack.payload[i+4];
             }
             for (i=PACKET_MAX_PAYLOAD_SIZE-4; i< PACKET_MAX_PAYLOAD_SIZE; i++){
-                floodPack.payload[i]=0;
+                receivePack.payload[i]=0;
             }
-            call LinkLayer.receive(&floodPack);
-            return;
+            call LinkLayer.receive(&receivePack);
+            if (receivePack.dest==TOS_NODE_ID)return;
         }
-        if(floodPack.TTL==1) return; // if the packet has finished its lifespan stop flooding
+        if (receiveFLDPack.protocol==PROTOCOL_LINKSTATE && receiveFLDPack.src==6) dbg(FLOODING_CHANNEL, "got here2\n");
+        if(receiveFLDPack.TTL==1) return; // if the packet has finished its lifespan stop flooding
 
 
         //add packet to cache
-        floodCache[floodCacheSize][0]=floodPack.src;                         //origin
-        floodCache[floodCacheSize][1]=floodPack.seq;                         //sequence
-        floodCache[floodCacheSize][2]=((hdr*)(floodPack.payload))->src;      //neighborFrom
-        floodCacheSize=(floodCacheSize+1)%100;                  //directly prevents cache overflow and indirectly although not perfectly gets rid of old cache
+        floodCache[floodCacheSize][0]=receiveFLDPack.src;                         //origin
+        floodCache[floodCacheSize][1]=receiveFLDPack.seq;                         //sequence
+        floodCache[floodCacheSize][2]=((hdr*)(receiveFLDPack.payload))->src;      //neighborFrom
+        floodCacheSize=(floodCacheSize+1)%256;                  //directly prevents cache overflow and indirectly although not perfectly gets rid of old cache
+        if (receiveFLDPack.protocol==PROTOCOL_LINKSTATE && receiveFLDPack.src==6) dbg(FLOODING_CHANNEL, "got here 3\n");
+        if (lengthOfProcessQueue==256) dbg(FLOODING_CHANNEL, "To many flood packets to process dropping packets.");
+        floodPacksToProcess[lengthOfProcessQueue]=receiveFLDPack;
+        lengthOfProcessQueue++;
+        if(lengthOfProcessQueue==1) post processFloodPackets();//if the queue was empty and we just added something start processing the queue
+    }
+    
 
-        flood();
+    command pack Flooding.removePackFromQueue(){
+        int i;
+        pack packToRemove=floodPacksToProcess[0];
+        for (i=1; i<lengthOfProcessQueue; i++){
+            floodPacksToProcess[i-1]=floodPacksToProcess[i];
+        }
+        lengthOfProcessQueue--;
+        return packToRemove;
     }
 
 
-    void flood(){
+    command void Flooding.flood(pack packToProcess){
         int i, j;
         uint32_t* neighborIDS;
         int numOfNeighbors;
@@ -119,11 +150,11 @@ implementation{
         for (i=0;i<numOfNeighbors;i++){ //send to each neighbor
             neighborStatus = call NeighborDiscovery.isNeighborActive(neighborIDS[i]);
             if (!neighborStatus)continue;//only care about sending to active neighbors
-            
+            if (packToProcess.protocol==PROTOCOL_LINKSTATE && packToProcess.src==4) dbg(FLOODING_CHANNEL, "attempting link state flooding from origin 4 to %d\n", neighborIDS[i]);
             inCache=FALSE;
             for (j=0; j<floodCacheSize;j++){//check if neighbor in cache
-                if (floodCache[j][0]==floodPack.src && 
-                    floodCache[j][1]==floodPack.seq && 
+                if (floodCache[j][0]==packToProcess.src && 
+                    floodCache[j][1]==packToProcess.seq && 
                     floodCache[j][2]==neighborIDS[i]){
                     inCache=TRUE;
                     break;
@@ -132,19 +163,20 @@ implementation{
     
             if(!inCache){//if not in cache send
                 //change link layer info
-                floodPayload=(hdr*)floodPack.payload;
+                floodPayload=(hdr*)packToProcess.payload;
                 floodPayload->src=TOS_NODE_ID;
                 floodPayload->dest=neighborIDS[i];
                 
                 //update cache
-                floodCache[floodCacheSize][0]=floodPack.src;        //origin
-                floodCache[floodCacheSize][1]=floodPack.seq;        //sequence
+                floodCache[floodCacheSize][0]=packToProcess.src;        //origin
+                floodCache[floodCacheSize][1]=packToProcess.seq;        //sequence
                 floodCache[floodCacheSize][2]=neighborIDS[i];           //neighborFrom
-                floodCacheSize=(floodCacheSize+1)%100;              //directly prevents cache overflow and indirectly although not perfectly gets rid of old cache
+                floodCacheSize=(floodCacheSize+1)%256;              //directly prevents cache overflow and indirectly although not perfectly gets rid of old cache
 
                 //send
                 // dbg(FLOODING_CHANNEL, "Flood packet being sent onto link layer has protocol %d\n", floodPack.payload[4]);
-                call LinkLayer.send(LL_PROTOCOL_FLD,&floodPack,floodPayload->dest);
+                if (packToProcess.protocol==PROTOCOL_LINKSTATE && packToProcess.src==4) dbg(FLOODING_CHANNEL, "doing link state flooding from origin 4 to %d\n", floodPayload->dest);
+                call LinkLayer.send(LL_PROTOCOL_FLD,&packToProcess,floodPayload->dest);
             }
         }
     }

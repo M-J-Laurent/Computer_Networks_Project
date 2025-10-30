@@ -73,8 +73,11 @@ implementation{
 
 
    event void CommandHandler.ping(uint16_t destination, uint8_t *payload){
+      uint8_t buffer[PACKET_MAX_PAYLOAD_SIZE];
       dbg(GENERAL_CHANNEL, "PING EVENT \n");
-      makePack(&sendPackage, TOS_NODE_ID, destination, 20, 0, 0, payload, PACKET_MAX_PAYLOAD_SIZE);
+      
+      memcpy(buffer,payload,strlen((char*)payload)+1);
+      makePack(&sendPackage, TOS_NODE_ID, destination, 20, 0, 0, buffer, PACKET_MAX_PAYLOAD_SIZE);
       call LinkLayer.send(LL_PROTOCOL_PING, &sendPackage, destination);
    }
 
@@ -82,7 +85,9 @@ implementation{
       call NeighborDiscovery.printNeighbors();
    }
 
-   event void CommandHandler.printRouteTable(){}
+   event void CommandHandler.printRouteTable(){
+      call LinkStateRouting.printRoutingTable();
+   }
 
    event void CommandHandler.printLinkState(){}
 
