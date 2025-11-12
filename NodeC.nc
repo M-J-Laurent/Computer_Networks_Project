@@ -31,8 +31,8 @@ implementation {
     components CommandHandlerC;
     Node.CommandHandler -> CommandHandlerC;
 
-    components LinkLayerC;
-    Node.LinkLayer -> LinkLayerC;
+    components PhysicalInterfaceC;
+    Node.PhysicalInterface -> PhysicalInterfaceC;
     
     components NeighborDiscoveryC;
     Node.NeighborDiscovery -> NeighborDiscoveryC;

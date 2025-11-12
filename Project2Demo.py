@@ -26,61 +26,28 @@ def main():
     # After sending a ping, simulate a little to prevent collision.
     s.runTime(200);
 
-    s.neighborDMP(3);
-    s.runTime(2);
-
-    s.routeDMP(3);
-    s.runTime(2);
-
-    s.ping(3, 19, "Test1");
-    s.runTime(20);
-
-    s.moteOff(5);
-    s.runTime(20);
-
-    s.neighborDMP(4);
-    s.runTime(2);
-
     s.routeDMP(4);
-    s.runTime(10);
+    s.runTime(1);
 
-    s.ping(4,7,"Test2");
+    s.ping(16, 4, "Test1");
     s.runTime(20);
 
-    s.runTime(200);
-    s.neighborDMP(4);
-    s.runTime(2);
+    s.moteOff(9);
+    s.runTime(25);
 
-    s.routeDMP(4);
-    s.runTime(10);
+    # s.ping(5,10,"Test2");
+    # s.runTime(20);
 
-    # s.neighborDMP(3);
-    # s.runTime(2);
+    s.runTime(150);
 
-    # s.routeDMP(3);
-    # s.runTime(10);
+    s.routeDMP(5);
+    s.runTime(1);
 
-    # s.neighborDMP(2);
-    # s.runTime(2);
-
-    # s.routeDMP(2);
-    # s.runTime(10);
-
-    # s.neighborDMP(1);
-    # s.runTime(2);
-
-    # s.routeDMP(1);
-    # s.runTime(10);
-
-
-    s.neighborDMP(6);
-    s.runTime(2);
-
-    s.routeDMP(6);
-    s.runTime(10);
-
-    s.ping(4,7,"Test3");
+    s.ping(5,10,"Test3");
     s.runTime(20);
+
+    s.routeDMP(7);
+    s.runTime(1);
 
 if __name__ == '__main__':
     main()

@@ -1,5 +1,4 @@
 #include "../../includes/packet.h"
-#include "../../includes/LinkLayerProtocols.h"
 #include "../../includes/protocol.h"
 #include "../../includes/LS_helpers.h"
 
@@ -9,14 +8,10 @@ module LinkStateRoutingP{
     uses interface NeighborDiscovery;
 
     uses interface Flooding;
-    uses interface SimpleSend;
-
-    uses interface LinkLayer;
 }
 
 
 implementation{
-    const int MAX_PACK_TUPLES=(PACKET_MAX_PAYLOAD_SIZE-2-2-4)/2;
     enum LSRoutingStates{
         UNSTABLE_ROUTING_TABLE,
         STABLE_ROUTING_TABLE,
@@ -41,8 +36,6 @@ implementation{
     bool isValidRoutingTable=FALSE;
     int sequenceNum=0;
 
-    void makePack(pack *Package, uint16_t src, uint16_t dest, uint16_t TTL, uint16_t protocol, uint16_t seq, uint8_t* payload, uint8_t length);
-    void setPackHeaders(pack *Package, uint16_t src, uint16_t dest, uint16_t TTL, uint16_t protocol, uint16_t seq);
 
     event void NeighborDiscovery.initialStabilization(){
         routingState=STABLE_ROUTING_TABLE;
@@ -76,7 +69,7 @@ implementation{
                     currentVertex=&(LSGraph.Vertices[LSGraph.numOfVertices-1]);
                 }
                 edgeWeight=100-(call NeighborDiscovery.getNeighborField(neighborIDS[i], NT_STRENGTH))+100;
-                addEdge(NodeVertex, currentVertex, edgeWeight);
+                addEdge(&LSGraph, NodeVertex, currentVertex->ID, edgeWeight);
             }
         }
         routingDijkstra(&LSGraph, routingTable, &routingTableLen, TOS_NODE_ID);
@@ -85,65 +78,88 @@ implementation{
     }
 
     command void LinkStateRouting.advertise(){
-        pack LSPack;
+        uint8_t LSPack[PACKET_MAX_PAYLOAD_SIZE];
         LS_Header* LSPayload;
+        int numOfPackets;
+        int MAX_PACK_TUPLES;
 
         uint32_t* neighborIDS;
         int numOfNeighbors;
         int activeNeighbors;
-
-        int i;
-
-        LSPayload=(LS_Header*)LSPack.payload;
+        int neighborsTried;
+        int i,j;
+        
+        
+        //(MAX PAYLOAD SIZE - LINK STATE HEADER SIZE - FLOOD HEADER SIZE - LINK LAYER HEADER SIZE) / (SIZE OF NEIGHBOR TUPPLE)
+        MAX_PACK_TUPLES=(PACKET_MAX_PAYLOAD_SIZE-sizeof(LS_Header)-1-1)/(sizeof(neighborTuple));
+        
         neighborIDS= call NeighborDiscovery.getNeighborTableKeys();
         numOfNeighbors= call NeighborDiscovery.getNeighborTableSize();
 
-        LSPayload->state=routingState;
-        
         activeNeighbors=0;
         for(i=0; i<numOfNeighbors; i++){
             if (!(call NeighborDiscovery.isNeighborActive(neighborIDS[i])))continue;
-            LSPayload->neighborData[activeNeighbors].neighborID=(uint8_t)neighborIDS[i];
-            LSPayload->neighborData[activeNeighbors].linkStrength=(uint8_t)(call NeighborDiscovery.getNeighborField(neighborIDS[i], NT_STRENGTH));
             activeNeighbors++;
         }
-        LSPayload->numOfNeighborTuples=activeNeighbors;
 
-        setPackHeaders(&LSPack, TOS_NODE_ID, AM_BROADCAST_ADDR, 100, PROTOCOL_LINKSTATE, sequenceNum);
-        call LinkLayer.send(LL_PROTOCOL_LS, &LSPack, AM_BROADCAST_ADDR);
-        sequenceNum++;
+        numOfPackets=(activeNeighbors+MAX_PACK_TUPLES-1)/MAX_PACK_TUPLES; //integer ceiling on num of neighbors/tupples per packet
+        if (activeNeighbors==0) numOfPackets=1; //does not work on 0 to 1 so we need to manually set it to 1
+
+        // dbg(ROUTING_CHANNEL, "advertising node: %d's table\n", TOS_NODE_ID);
+        neighborsTried=0;
+        for (i=0; i<numOfPackets; i++){
+            memset(&LSPack, 0, PACKET_MAX_PAYLOAD_SIZE);
+            LSPayload=(LS_Header*)LSPack;
+            LSPayload->state=routingState;
+            if (i>0 && routingState==RESTABLIZED_ROUTING_TABLE) LSPayload->state=STABLE_ROUTING_TABLE;
+            
+            j=0;
+            while (j<MAX_PACK_TUPLES && neighborsTried<numOfNeighbors){
+                if ((call NeighborDiscovery.isNeighborActive(neighborIDS[neighborsTried]))){
+                    LSPayload->neighborData[j].neighborID=(uint8_t)neighborIDS[neighborsTried];
+                    LSPayload->neighborData[j].linkStrength=(uint8_t)(call NeighborDiscovery.getNeighborField(neighborIDS[neighborsTried], NT_STRENGTH));
+                    j++;
+                }
+                neighborsTried++;
+            }
+            LSPayload->numOfNeighborTuples=(uint8_t)j;
+            call Flooding.send(LSPack, AM_BROADCAST_ADDR,  PROTOCOL_LINKSTATE);
+            sequenceNum++;
+            if (neighborsTried>=numOfNeighbors) break;
+        }
         
     }
 
-    command void LinkStateRouting.receive(pack receivedLSPack){
+    command void LinkStateRouting.receive(uint8_t* receivedLSPack, uint16_t from){
         int i;
+        uint8_t LSpack[PACKET_MAX_PAYLOAD_SIZE];
         LS_Header* LSPayload;
         Vertex* currentNodeVertex;
         Vertex* toVertex;
         int numOfActiveNeighbors;
         int costOfHop;
 
-        LSPayload=(LS_Header*)receivedLSPack.payload;
+        memcpy(LSpack, receivedLSPack, PACKET_MAX_PAYLOAD_SIZE);
+        LSPayload=(LS_Header*)LSpack;
 
         if (LSPayload->state==UNSTABLE_ROUTING_TABLE){
-            // dbg(ROUTING_CHANNEL, "recieved jam from %d\n", receivedLSPack.src);
+            // dbg(ROUTING_CHANNEL, "recieved jam from %d\n", from);
             isValidRoutingTable=FALSE;
             routingState=UNSTABLE_ROUTING_TABLE;
-            clearGraph(&LSGraph);
-            routingTableLen=0;
             return;
         }
         if (LSPayload->state==RESTABLIZED_ROUTING_TABLE){
-            // dbg(ROUTING_CHANNEL, "restabilize from %d\n", receivedLSPack.src);
+            // dbg(ROUTING_CHANNEL, "restabilize from %d\n", from);
             routingState=STABLE_ROUTING_TABLE;
-            call LinkStateRouting.stabilizeRoutingTable();
+            isValidRoutingTable=TRUE;
         }
-        
-        currentNodeVertex= containsNode(&LSGraph, receivedLSPack.src);
+        // dbg(ROUTING_CHANNEL, "getting Neighbor Table from %d\n", from);
+        currentNodeVertex= containsNode(&LSGraph, from);
         if (currentNodeVertex==NULL) {
-            addVertex(&LSGraph, receivedLSPack.src);
+            addVertex(&LSGraph, from);
             currentNodeVertex=&(LSGraph.Vertices[LSGraph.numOfVertices-1]);
         }
+        if (LSPayload->state==RESTABLIZED_ROUTING_TABLE) currentNodeVertex->numOfEdges=0;
         numOfActiveNeighbors=LSPayload->numOfNeighborTuples;
         for(i=0; i<numOfActiveNeighbors; i++){
             toVertex=containsNode(&LSGraph, LSPayload->neighborData[i].neighborID);
@@ -153,14 +169,9 @@ implementation{
             } 
             //is 0 to 100 we want to minimize uncertainty so we take complement and +100 is cost of going across 1 node;
             costOfHop= (100-LSPayload->neighborData[i].linkStrength)+100;
-            addEdge(currentNodeVertex, toVertex,costOfHop);
+            addEdge(&LSGraph, currentNodeVertex, toVertex->ID,costOfHop);
         }
-        // dbg(ROUTING_CHANNEL, "getting Neighbor Table from %d\n", receivedLSPack.src);
-        // call LinkStateRouting.printRoutingTable();
-        // if (receivedLSPack.payload[0]==RESTABLIZED_ROUTING_TABLE) dbg(ROUTING_CHANNEL, "restabiling table from %d\n", receivedLSPack.src);
-        // if (receivedLSPack.src==19 && TOS_NODE_ID==6) graphPrint(&LSGraph);
         routingDijkstra(&LSGraph, routingTable, &routingTableLen, TOS_NODE_ID);
-        // call LinkStateRouting.printRoutingTable();
     }
 
     
@@ -179,7 +190,8 @@ implementation{
         for (i=0; i< routingTableLen; i++){
             dbg(ROUTING_CHANNEL, "|  %d   |     %d    |  %d   |\n", routingTable[i].dest, routingTable[i].nextHop,routingTable[i].cost);
         }
-         dbg(ROUTING_CHANNEL,"\n");
+        dbg(ROUTING_CHANNEL,"\n");
+        graphPrint(&LSGraph);
     }
     command bool LinkStateRouting.isRoutingTableValid(){
         return isValidRoutingTable;
@@ -188,41 +200,34 @@ implementation{
 
 
     event void NeighborDiscovery.destabilized() {
-        pack jamPacket;
-        uint8_t jamPayload[1];
-
-        isValidRoutingTable=FALSE;
+        uint8_t jamPayload[PACKET_MAX_PAYLOAD_SIZE];
         
-        clearGraph(&LSGraph);
+        isValidRoutingTable=FALSE;
+        memset(routingTable, 0, sizeof(routingTable));
         routingTableLen=0;
-        jamPayload[0]=UNSTABLE_ROUTING_TABLE;
-        makePack(&jamPacket, TOS_NODE_ID, AM_BROADCAST_ADDR, 20, PROTOCOL_LINKSTATE, 0, jamPayload,1);
-        call LinkLayer.send(LL_PROTOCOL_LS, &jamPacket, AM_BROADCAST_ADDR);
+        
+        memset(jamPayload, 0, PACKET_MAX_PAYLOAD_SIZE);
+        ((LS_Header*)jamPayload)->state=UNSTABLE_ROUTING_TABLE;
+
+        // dbg(ROUTING_CHANNEL, "%d is sending a jam\n", TOS_NODE_ID);
+        call Flooding.send(jamPayload, AM_BROADCAST_ADDR, PROTOCOL_LINKSTATE);
     }
 
-    event void NeighborDiscovery.restabilized() {
+    event void NeighborDiscovery.restabilized(bool isRemoveNeighbor, int neighborChanged) {
         isValidRoutingTable=TRUE;
+        if (isRemoveNeighbor){
+            removeVertex(&LSGraph,neighborChanged);
+            routingDijkstra(&LSGraph, routingTable, &routingTableLen, TOS_NODE_ID);
+        }
+        else{
+            if (containsNode(&LSGraph, neighborChanged)==NULL){
+                addVertex(&LSGraph, neighborChanged);
+                routingDijkstra(&LSGraph, routingTable, &routingTableLen, TOS_NODE_ID);
+            }
+        }
         routingState=RESTABLIZED_ROUTING_TABLE;
-        call LinkStateRouting.stabilizeRoutingTable();
+        // dbg(ROUTING_CHANNEL, "%d is sending a restabilization\n", TOS_NODE_ID);
+        call LinkStateRouting.advertise();
         routingState=STABLE_ROUTING_TABLE;
     }
-
-
-
-
-    void makePack(pack *Package, uint16_t src, uint16_t dest, uint16_t TTL, uint16_t protocol, uint16_t seq, uint8_t* payload, uint8_t length){
-      Package->src = src;
-      Package->dest = dest;
-      Package->TTL = TTL;
-      Package->seq = seq;
-      Package->protocol = protocol;
-      memcpy(Package->payload, payload, length);
-   }
-   void setPackHeaders(pack *Package, uint16_t src, uint16_t dest, uint16_t TTL, uint16_t protocol, uint16_t seq){
-      Package->src = src;
-      Package->dest = dest;
-      Package->TTL = TTL;
-      Package->seq = seq;
-      Package->protocol = protocol;
-   }
 }

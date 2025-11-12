@@ -13,7 +13,7 @@
 #include "includes/sendInfo.h"
 #include "includes/channels.h"
 
-#include "../../includes/LinkLayerProtocols.h"
+#include "../../includes/PI_protocols.h"
 #include <string.h>
 
 module Node{
@@ -29,7 +29,7 @@ module Node{
 
    uses interface NeighborDiscovery;
    uses interface LinkStateRouting;
-   uses interface LinkLayer;
+   uses interface PhysicalInterface;
 }
 
 implementation{
@@ -64,7 +64,7 @@ implementation{
       if(len==sizeof(pack)){
          myMsg=(pack*) payload;
          // dbg(FLOODING_CHANNEL, "recieved packet protocol is %d\n", myMsg->payload[0]);
-         call LinkLayer.receive(myMsg);
+         call PhysicalInterface.receive(*myMsg);
          return msg;
       }
       dbg(GENERAL_CHANNEL, "Unknown Packet Type %d\n", len);
@@ -74,11 +74,11 @@ implementation{
 
    event void CommandHandler.ping(uint16_t destination, uint8_t *payload){
       uint8_t buffer[PACKET_MAX_PAYLOAD_SIZE];
+
       dbg(GENERAL_CHANNEL, "PING EVENT \n");
-      
+
       memcpy(buffer,payload,strlen((char*)payload)+1);
-      makePack(&sendPackage, TOS_NODE_ID, destination, 20, 0, 0, buffer, PACKET_MAX_PAYLOAD_SIZE);
-      call LinkLayer.send(LL_PROTOCOL_PING, &sendPackage, destination);
+      call PhysicalInterface.ping((char*)buffer, destination);
    }
 
    event void CommandHandler.printNeighbors(){
@@ -103,9 +103,9 @@ implementation{
 
    event void NeighborDiscovery.destabilized() {}
 
-    event void NeighborDiscovery.restabilized() {}
+   event void NeighborDiscovery.restabilized(bool isRemoveNeighbor, int neighborChanged) {}
 
-    event void NeighborDiscovery.initialStabilization() {}
+   event void NeighborDiscovery.initialStabilization() {}
 
 
    void makePack(pack *Package, uint16_t src, uint16_t dest, uint16_t TTL, uint16_t protocol, uint16_t seq, uint8_t* payload, uint8_t length){

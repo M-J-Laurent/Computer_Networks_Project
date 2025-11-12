@@ -17,9 +17,9 @@ implementation{
    components RandomC as Random;
    NeighborDiscoveryP.Random -> Random;
 
-   components new HashmapC(NeighborEntry, 100) as neighborTable;
+   components new HashmapC(NeighborEntry, 256) as neighborTable;
    NeighborDiscoveryP.neighborTable -> neighborTable;
 
-   components LinkLayerC;
-   NeighborDiscoveryP.LinkLayer -> LinkLayerC;
+   components PhysicalInterfaceC;
+   NeighborDiscoveryP.PhysicalInterface -> PhysicalInterfaceC;
 }

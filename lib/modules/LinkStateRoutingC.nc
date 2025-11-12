@@ -11,11 +11,5 @@ implementation{
 
     components FloodingC;
     LinkStateRoutingP.Flooding -> FloodingC;
-
-    components new SimpleSendC(AM_PACK) as SimpleSend;
-    LinkStateRoutingP.SimpleSend -> SimpleSend;
-
-    components LinkLayerC;
-    LinkStateRoutingP.LinkLayer -> LinkLayerC;
 }
     

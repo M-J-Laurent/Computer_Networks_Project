@@ -1,6 +1,7 @@
 #include <Timer.h>
 #include "../../includes/packet.h"
 #include "../../includes/protocol.h"
+#include "../../includes/PI_protocols.h"
 
 
 typedef struct {
@@ -21,14 +22,13 @@ module NeighborDiscoveryP{
     uses interface Random;
     uses interface Hashmap<NeighborEntry> as neighborTable;
 
-    uses interface LinkLayer;
+    uses interface PhysicalInterface;
 }
 
 implementation{
     //Packet vars
     pack discoveryPack;
     uint16_t sequenceNum=0;
-    uint8_t neighborPayload[0];
     
     //Statistical Variables
     //alpha = 1/10 = 0.1
@@ -43,22 +43,25 @@ implementation{
     // signals
     bool isInitialyStabalized=0;
     int updatesSinceDestabilization=-1;
-    const int updatesToStabilization=15;
+    int UPDATES_TO_STABILIZATION=20;
+    int UPDATES_TO_RESTABILIZATION;
+    bool isNeighborRemoved;
+    int changedNeighbor;
     
     //functions
-    void makePack(pack *Package, uint16_t src, uint16_t dest, uint16_t TTL, uint16_t Protocol, uint16_t seq, uint8_t *payload, uint8_t length);
+    void setPackHeaders(pack *Package, uint16_t src, uint16_t dest, uint16_t TTL, uint16_t protocol, uint16_t seq);
 
 
     command void NeighborDiscovery.findNeighbors(){
+        UPDATES_TO_RESTABILIZATION = (int)(UPDATES_TO_STABILIZATION/5);
         call neighborTimer.startPeriodic(10000+ (call Random.rand16() %300));// forces a loop where the timer is fired every so often so search is called every so often
     }
 
     task void search(){
         sequenceNum++;
         //send to everyone
-        makePack(&discoveryPack,TOS_NODE_ID, AM_BROADCAST_ADDR,1,PROTOCOL_PING,sequenceNum, (uint8_t*)neighborPayload, 0);
-        call LinkLayer.send(LL_PROTOCOL_ND, &discoveryPack, AM_BROADCAST_ADDR);
-        
+        setPackHeaders(&discoveryPack,TOS_NODE_ID, AM_BROADCAST_ADDR,1,PROTOCOL_PING,sequenceNum);
+        call PhysicalInterface.send(discoveryPack, AM_BROADCAST_ADDR, PI_PROTOCOL_ND);
     }
 
     event void neighborTimer.fired(){ //whenever the timer is called an event is called
@@ -82,45 +85,39 @@ implementation{
             // account for the fact that it is possible that you got more than one responce with one round
             currentEntry.Entries[NT_STRENGTH]=(currentEntry.Entries[NT_STRENGTH]>100) ? 100 : currentEntry.Entries[NT_STRENGTH];
             status = (currentEntry.Entries[NT_STRENGTH]>strengthThreshold) ? 1 : 0; //determine status
-            if (currentEntry.Entries[NT_STATUS]==!status){
+            if (currentEntry.Entries[NT_STATUS]!=status && isInitialyStabalized){
                 signal NeighborDiscovery.destabilized();
+                isNeighborRemoved=(currentEntry.Entries[NT_STATUS]==1);//if it was once 1 and it changed it means we removed it
+                changedNeighbor=neighborIDS[i];
                 updatesSinceDestabilization=0;
             }
             currentEntry.Entries[NT_STATUS]= status;
             currentEntry.Entries[NT_RESPONDED] = 0; // reset responded
             call neighborTable.insert(neighborIDS[i], currentEntry);
         }
-        if(updatesSinceDestabilization>-1){
+        if(updatesSinceDestabilization>-1 && isInitialyStabalized){
             updatesSinceDestabilization++;
-            if (updatesSinceDestabilization>updatesToStabilization){
+            if (updatesSinceDestabilization>UPDATES_TO_RESTABILIZATION){
                 updatesSinceDestabilization=-1;
-                signal NeighborDiscovery.restabilized();
+                signal NeighborDiscovery.restabilized(isNeighborRemoved,changedNeighbor);
             }
         }
     }
-    command void NeighborDiscovery.receiveDiscovery(pack* recievedPack){
-        uint16_t recieveType;
-        uint16_t recieveSrc, recieveSeq;
+    command void NeighborDiscovery.receive(pack receivedNDPack){
         NeighborEntry currentEntry;
-
-        //save values from packet
-        recieveType=recievedPack->protocol;
-        recieveSrc=recievedPack->src;
-        recieveSeq=recievedPack->seq;
-
-        if (recieveType==PROTOCOL_PING){ // if discovery packet from a neighbor send a reply packet
-            makePack(&discoveryPack,TOS_NODE_ID, recieveSrc,0,PROTOCOL_PINGREPLY, recieveSeq, neighborPayload, 0);
-            call LinkLayer.send(LL_PROTOCOL_ND, &discoveryPack, recieveSrc);
+        if (receivedNDPack.protocol==PROTOCOL_PING){ // if discovery packet from a neighbor send a reply packet
+            setPackHeaders(&discoveryPack,TOS_NODE_ID, receivedNDPack.src,0,PROTOCOL_PINGREPLY, receivedNDPack.seq);
+            call PhysicalInterface.send(discoveryPack, discoveryPack.dest, PI_PROTOCOL_ND);
         }
-        else if(recieveType==PROTOCOL_PINGREPLY){ // if a reply packet from a neighbor update table or add node to table
-            if (call neighborTable.contains(recieveSrc)){ // if in table update values
-                currentEntry = call neighborTable.get(recieveSrc);
+        else if(receivedNDPack.protocol==PROTOCOL_PINGREPLY){ // if a reply packet from a neighbor update table or add node to table
+            if (call neighborTable.contains(receivedNDPack.src)){ // if in table update values
+                currentEntry = call neighborTable.get(receivedNDPack.src);
                 currentEntry.Entries[NT_CONNECTS]++;
                 currentEntry.Entries[NT_RESPONDED]++;
-                call neighborTable.insert(recieveSrc, currentEntry);
+                call neighborTable.insert(receivedNDPack.src, currentEntry);
             }
             else{
-                if (call neighborTable.size()==100){   //check if we will exceed our call neighborTable capacity
+                if (call neighborTable.size()==256){   //check if we will exceed our call neighborTable capacity
                     dbg(NEIGHBOR_CHANNEL,"Too many neighbors");
                     return;
                 }
@@ -128,7 +125,7 @@ implementation{
                 currentEntry.Entries[NT_RESPONDED] = 1;                      //responded 
                 currentEntry.Entries[NT_STRENGTH] = 50;                      //nuetral guestimate of strength
                 currentEntry.Entries[NT_STATUS] = (attemptedConnects==1) ? 1 : 0;    //if not a reply from the first 5 probes it is automatically disabled
-                call neighborTable.insert(recieveSrc, currentEntry);
+                call neighborTable.insert(receivedNDPack.src, currentEntry);
             }
             repliesSinceUpdate++;
             if(repliesSinceUpdate==call neighborTable.size()){ //if we have recieved as many replies as we have neighbors assume we either got all replies back or one nieghbor replied twice so one neighbor dropped a packet
@@ -136,9 +133,10 @@ implementation{
                 repliesSinceUpdate=0;
                 attemptedConnects++; //most categorically accurate representation of attempted connects: sequence number will be far ahead of this because of delay in responces 
             }
-            if (!isInitialyStabalized && attemptedConnects>5){
+            if (!isInitialyStabalized && attemptedConnects>UPDATES_TO_STABILIZATION){
+                // call NeighborDiscovery.printNeighbors();
                 signal NeighborDiscovery.initialStabilization();
-                isInitialyStabalized=1;
+                isInitialyStabalized=TRUE;
             }
         }
         
@@ -182,12 +180,12 @@ implementation{
 
     
 
-    void makePack(pack *Package, uint16_t src, uint16_t dest, uint16_t TTL, uint16_t protocol, uint16_t seq, uint8_t* payload, uint8_t length){
+
+   void setPackHeaders(pack *Package, uint16_t src, uint16_t dest, uint16_t TTL, uint16_t protocol, uint16_t seq){
       Package->src = src;
       Package->dest = dest;
       Package->TTL = TTL;
       Package->seq = seq;
       Package->protocol = protocol;
-      memcpy(Package->payload, payload, length);
    }
 }

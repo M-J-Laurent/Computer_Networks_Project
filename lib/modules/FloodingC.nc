@@ -15,9 +15,9 @@ implementation{
     components NeighborDiscoveryC;
     FloodingP.NeighborDiscovery -> NeighborDiscoveryC;
 
-    components new SimpleSendC(AM_PACK) as SimpleSend;
-    FloodingP.SimpleSend -> SimpleSend;
+    components LinkStateRoutingC;
+    FloodingP.LinkStateRouting -> LinkStateRoutingC;
 
-    components LinkLayerC;
-    FloodingP.LinkLayer -> LinkLayerC;
+    components PhysicalInterfaceC;
+    FloodingP.PhysicalInterface -> PhysicalInterfaceC;
 }

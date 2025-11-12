@@ -2,7 +2,7 @@
 
 interface NeighborDiscovery{
    command void findNeighbors();
-   command void receiveDiscovery(pack* recievedPack);
+   command void receive(pack receivedNDPack);
    command void printNeighbors();
 
    command int getNeighborField(int neighborTableIndex, int field);
@@ -13,6 +13,6 @@ interface NeighborDiscovery{
 
    event void initialStabilization();
    event void destabilized();
-   event void restabilized();
+   event void restabilized(bool isRemoveNeighbor, int neighborChanged);
    
 }

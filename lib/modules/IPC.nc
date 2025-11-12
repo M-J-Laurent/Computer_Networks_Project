@@ -12,7 +12,7 @@ implementation{
     components FloodingC;
     IPP.Flooding -> FloodingC;
 
-    components LinkLayerC;
-    IPP.LinkLayer -> LinkLayerC;
+    components PhysicalInterfaceC;
+    IPP.PhysicalInterface -> PhysicalInterfaceC;
 }
     
