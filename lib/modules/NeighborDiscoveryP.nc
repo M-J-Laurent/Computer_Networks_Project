@@ -44,7 +44,6 @@ implementation{
     bool isInitialyStabalized=0;
     int updatesSinceDestabilization=-1;
     int UPDATES_TO_STABILIZATION=20;
-    int UPDATES_TO_RESTABILIZATION;
     bool isNeighborRemoved;
     int changedNeighbor;
     
@@ -53,7 +52,7 @@ implementation{
 
 
     command void NeighborDiscovery.findNeighbors(){
-        UPDATES_TO_RESTABILIZATION = (int)(UPDATES_TO_STABILIZATION/5);
+        
         call neighborTimer.startPeriodic(10000+ (call Random.rand16() %300));// forces a loop where the timer is fired every so often so search is called every so often
     }
 
@@ -74,6 +73,8 @@ implementation{
         int numOfNeighbors;
         NeighborEntry currentEntry;
         int status;
+
+        int UPDATES_TO_RESTABILIZATION = (int)(UPDATES_TO_STABILIZATION/5);
 
         neighborIDS=call neighborTable.getKeys();
         numOfNeighbors=call neighborTable.size();

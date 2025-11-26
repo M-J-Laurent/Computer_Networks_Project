@@ -29,6 +29,7 @@ module Node{
 
    uses interface NeighborDiscovery;
    uses interface LinkStateRouting;
+   uses interface TCP;
    uses interface PhysicalInterface;
 }
 
@@ -43,6 +44,7 @@ implementation{
 
       //start neighbor discovery at boot time
       call NeighborDiscovery.findNeighbors();
+      call TCP.boot();
 
 
       dbg(GENERAL_CHANNEL, "Booted\n");
@@ -93,13 +95,24 @@ implementation{
 
    event void CommandHandler.printDistanceVector(){}
 
-   event void CommandHandler.setTestServer(){}
+   event void CommandHandler.setTestServer(uint16_t srcPort){
+      call TCP.establishSocketServer(srcPort);
+   }
 
-   event void CommandHandler.setTestClient(){}
+   event void CommandHandler.setTestClient(uint16_t destAddr, uint16_t srcPort, uint16_t destPort ,uint8_t *payload){
+      //need to change this where we establish the client and put the payload in the send buffer
+      call TCP.establishSocketClient(destAddr, srcPort, destPort);
+   }
+
+   event void CommandHandler.closeTestClient(uint16_t destAddr, uint16_t srcPort, uint16_t destPort){
+      call TCP.closeConnection(srcPort);
+   }
 
    event void CommandHandler.setAppServer(){}
 
    event void CommandHandler.setAppClient(){}
+
+   
 
    event void NeighborDiscovery.destabilized() {}
 

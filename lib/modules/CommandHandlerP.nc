@@ -69,13 +69,17 @@ implementation{
                 break;
 
             case CMD_TEST_CLIENT:
-                dbg(COMMAND_CHANNEL, "Command Type: Client\n");
-                signal CommandHandler.setTestClient();
+                dbg(COMMAND_CHANNEL, "Command Type: Client Test\n");
+                signal CommandHandler.setTestClient(buff[0], buff[1], buff[2], &buff[3]);
                 break;
 
             case CMD_TEST_SERVER:
-                dbg(COMMAND_CHANNEL, "Command Type: Client\n");
-                signal CommandHandler.setTestServer();
+                dbg(COMMAND_CHANNEL, "Command Type: Server Test\n");
+                signal CommandHandler.setTestServer(buff[0]);
+                break;
+            case CMD_CLIENT_CLOSE:
+                dbg(COMMAND_CHANNEL, "Command Type: Client Close\n");
+                signal CommandHandler.closeTestClient(buff[0], buff[1], buff[2]);
                 break;
 
             default:

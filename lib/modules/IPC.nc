@@ -9,8 +9,8 @@ implementation{
     components LinkStateRoutingC;
     IPP.LinkStateRouting -> LinkStateRoutingC;
 
-    components FloodingC;
-    IPP.Flooding -> FloodingC;
+    components TCPC;
+    IPP.TCP -> TCPC;
 
     components PhysicalInterfaceC;
     IPP.PhysicalInterface -> PhysicalInterfaceC;

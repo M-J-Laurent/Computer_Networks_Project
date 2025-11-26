@@ -48,7 +48,7 @@ void routingDijkstra(Graph* LinkStateGraph, Route routingTable[], int* routingTa
 
 void addEdge(Graph* currentGraph, Vertex* from, int to, int cost){
     int i;
-    Vertex* toV;
+    // Vertex* toV;
     if (from->numOfEdges==256){
         dbg(GENERAL_CHANNEL, "to many edges in route graph %d vertex: %d\n",TOS_NODE_ID, from->ID);
         return;

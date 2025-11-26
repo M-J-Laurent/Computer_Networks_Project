@@ -8,8 +8,8 @@ configuration NeighborDiscoveryC{
 }
 
 implementation{
-    components NeighborDiscoveryP;
-    NeighborDiscovery = NeighborDiscoveryP;
+   components NeighborDiscoveryP;
+   NeighborDiscovery = NeighborDiscoveryP;
 
    components new TimerMilliC() as neighborTimer;
    NeighborDiscoveryP.neighborTimer -> neighborTimer;

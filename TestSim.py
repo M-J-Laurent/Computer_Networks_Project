@@ -13,6 +13,9 @@ class TestSim:
     CMD_PING = 0
     CMD_NEIGHBOR_DUMP = 1
     CMD_ROUTE_DUMP=3
+    CMD_TEST_CLIENT=4
+    CMD_TEST_SERVER=5
+    CMD_CLIENT_CLOSE=7
 
     # CHANNELS - see includes/channels.h
     COMMAND_CHANNEL="command";
@@ -124,6 +127,15 @@ class TestSim:
 
     def routeDMP(self, destination):
         self.sendCMD(self.CMD_ROUTE_DUMP, destination, "routing command");
+    
+    def testClient(self, srcAddr, destAddr, srcPort, destPort, transfer):
+        self.sendCMD(self.CMD_TEST_CLIENT, srcAddr, "{0}{1}{2}{3}".format(chr(destAddr), chr(srcPort), chr(destPort), transfer));
+    
+    def testServer(self, srcAddr, portNum):
+        self.sendCMD(self.CMD_TEST_SERVER, srcAddr, "{0}".format(chr(portNum)));
+    
+    def clientClose(self, srcAddr, destAddr, srcPort, destPort):
+        self.sendCMD(self.CMD_CLIENT_CLOSE, srcAddr, "{0}{1}{2}".format(chr(destAddr), chr(srcPort), chr(destPort)));
 
     def addChannel(self, channelName, out=sys.stdout):
         print('Adding Channel', channelName);
