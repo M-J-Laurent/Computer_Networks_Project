@@ -32,7 +32,7 @@ implementation{
             dbg(ROUTING_CHANNEL, "%s destination: %d dropping packet.\n", ((nextHop==-1) ? "route not found for" : "routing Table is unstable for"), dest);
             return;
         }
-        // dbg(ROUTING_CHANNEL, "Valid Routing send from %d to %d\n",TOS_NODE_ID, nextHop);
+        dbg(ROUTING_CHANNEL, "Valid Routing send from %d to %d\n",TOS_NODE_ID, nextHop);
         call PhysicalInterface.send(sendPack, nextHop, PI_PROTOCOL_IP);
     }
 
@@ -45,7 +45,11 @@ implementation{
             call IP.process(receivedIPPack);
             return;
         }
-        if (receivedIPPack.TTL<1)return;
+        if (receivedIPPack.TTL<1){
+            dbg(ROUTING_CHANNEL, "Dropping packet from %d to %d due to TTL\n", receivedIPPack.src, receivedIPPack.dest);
+            return;
+        }
+
         makePack(&sendPack, receivedIPPack.src, receivedIPPack.dest, receivedIPPack.TTL-1, receivedIPPack.protocol, sequenceNum, (uint8_t*)receivedIPPack.payload, PACKET_MAX_PAYLOAD_SIZE);
         nextHop=call LinkStateRouting.getNextHopFor(receivedIPPack.dest);
         routingState=call LinkStateRouting.isRoutingTableValid();
@@ -54,18 +58,22 @@ implementation{
             dbg(ROUTING_CHANNEL, "%d-%s dropping packet.\n", sendPack.dest,((nextHop==-1) ? "route not found:" : "routing Table is unstable:"));\
             return;
         }
-        // dbg(ROUTING_CHANNEL, "Valid Routing foward from %d to %d\n",TOS_NODE_ID, nextHop);
-        (sendPack.TTL)--;
+        dbg(ROUTING_CHANNEL, "Valid Routing foward from %d to %d\n",TOS_NODE_ID, nextHop);
         call PhysicalInterface.send(sendPack, nextHop, PI_PROTOCOL_IP);
     }
     void command IP.process(pack packToProcess){
         if (packToProcess.protocol==PROTOCOL_PING){
+            dbg(GENERAL_CHANNEL, "PING packet received from %d\n", packToProcess.src);
             logPack(&packToProcess);
         }
         if (packToProcess.protocol==PROTOCOL_TCP){
             call TCP.receive((uint8_t*)(packToProcess.payload));
         }
     }
+
+    event void TCP.connected(ConTup_t connection){}
+    event void TCP.dataReceived(ConTup_t connection, int length){}
+    event void TCP.closed(ConTup_t connection){}
 
 
 

@@ -91,7 +91,7 @@ implementation{
         
         
         //(MAX PAYLOAD SIZE - LINK STATE HEADER SIZE - FLOOD HEADER SIZE - LINK LAYER HEADER SIZE) / (SIZE OF NEIGHBOR TUPPLE)
-        MAX_PACK_TUPLES=(PACKET_MAX_PAYLOAD_SIZE-sizeof(LS_Header)-1-1)/(sizeof(neighborTuple));
+        MAX_PACK_TUPLES=(PACKET_MAX_PAYLOAD_SIZE-sizeof(LS_Header)-2-1)/(sizeof(neighborTuple));
         
         neighborIDS= call NeighborDiscovery.getNeighborTableKeys();
         numOfNeighbors= call NeighborDiscovery.getNeighborTableSize();
@@ -125,6 +125,7 @@ implementation{
             LSPayload->numOfNeighborTuples=(uint8_t)j;
             call Flooding.send(LSPack, AM_BROADCAST_ADDR,  PROTOCOL_LINKSTATE);
             sequenceNum++;
+            
             if (neighborsTried>=numOfNeighbors) break;
         }
         
@@ -143,7 +144,7 @@ implementation{
         LSPayload=(LS_Header*)LSpack;
 
         if (LSPayload->state==UNSTABLE_ROUTING_TABLE){
-            // dbg(ROUTING_CHANNEL, "recieved jam from %d\n", from);
+            dbg(ROUTING_CHANNEL, "recieved jam from %d\n", from);
             isValidRoutingTable=FALSE;
             routingState=UNSTABLE_ROUTING_TABLE;
             return;
@@ -153,7 +154,11 @@ implementation{
             routingState=STABLE_ROUTING_TABLE;
             isValidRoutingTable=TRUE;
         }
-        // dbg(ROUTING_CHANNEL, "getting Neighbor Table from %d\n", from);
+        dbg(ROUTING_CHANNEL, "getting Neighbor Table from %d\n", from);
+        if (LSPayload->numOfNeighborTuples==0){
+            dbg(ROUTING_CHANNEL, "No neighbors in LS packet from %d\n", from);
+            return;
+        }
         currentNodeVertex= containsNode(&LSGraph, from);
         if (currentNodeVertex==NULL) {
             addVertex(&LSGraph, from);
@@ -185,12 +190,12 @@ implementation{
     }
     command void LinkStateRouting.printRoutingTable(){
         int i;
-        dbg(ROUTING_CHANNEL, "| Routing Table: %d       |\n", TOS_NODE_ID);
-        dbg(ROUTING_CHANNEL, "| Dest | Next Hop | Cost |\n", TOS_NODE_ID);
+        dbg(GENERAL_CHANNEL, "| Routing Table: %d       |\n", TOS_NODE_ID);
+        dbg(GENERAL_CHANNEL, "| Dest | Next Hop | Cost |\n", TOS_NODE_ID);
         for (i=0; i< routingTableLen; i++){
-            dbg(ROUTING_CHANNEL, "|  %d   |     %d    |  %d   |\n", routingTable[i].dest, routingTable[i].nextHop,routingTable[i].cost);
+            dbg(GENERAL_CHANNEL, "|  %d   |     %d    |  %d   |\n", routingTable[i].dest, routingTable[i].nextHop,routingTable[i].cost);
         }
-        dbg(ROUTING_CHANNEL,"\n");
+        dbg(GENERAL_CHANNEL,"\n");
         graphPrint(&LSGraph);
     }
     command bool LinkStateRouting.isRoutingTableValid(){
@@ -209,7 +214,7 @@ implementation{
         memset(jamPayload, 0, PACKET_MAX_PAYLOAD_SIZE);
         ((LS_Header*)jamPayload)->state=UNSTABLE_ROUTING_TABLE;
 
-        // dbg(ROUTING_CHANNEL, "%d is sending a jam\n", TOS_NODE_ID);
+        dbg(ROUTING_CHANNEL, "%d is sending a jam\n", TOS_NODE_ID);
         call Flooding.send(jamPayload, AM_BROADCAST_ADDR, PROTOCOL_LINKSTATE);
     }
 
@@ -226,7 +231,7 @@ implementation{
             }
         }
         routingState=RESTABLIZED_ROUTING_TABLE;
-        // dbg(ROUTING_CHANNEL, "%d is sending a restabilization\n", TOS_NODE_ID);
+        dbg(ROUTING_CHANNEL, "%d is sending a restabilization\n", TOS_NODE_ID);
         call LinkStateRouting.advertise();
         routingState=STABLE_ROUTING_TABLE;
     }

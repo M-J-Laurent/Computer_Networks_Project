@@ -37,9 +37,15 @@ implementation {
     components NeighborDiscoveryC;
     Node.NeighborDiscovery -> NeighborDiscoveryC;
 
+    components FloodingC;
+    Node.Flooding -> FloodingC;
+
     components LinkStateRoutingC;
     Node.LinkStateRouting -> LinkStateRoutingC;
 
     components TCPC;
     Node.TCP -> TCPC;
+
+    components SocketApplicationC;
+    Node.SocketApplication -> SocketApplicationC;
 }

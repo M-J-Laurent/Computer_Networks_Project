@@ -18,7 +18,12 @@ enum{
 	CMD_TEST_SERVER=5,
 	CMD_KILL=6,
 	CMD_CLIENT_CLOSE=7,
-	CMD_ERROR=9
+	CMD_LOGIN = 8,
+    CMD_MSG = 9,
+    CMD_WHISPER = 10,
+    CMD_LISTUSR = 11,
+	CMD_StartServerApp = 12,
+	CMD_ERROR=13
 };
 
 enum{

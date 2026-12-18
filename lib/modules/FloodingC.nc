@@ -18,6 +18,9 @@ implementation{
     components LinkStateRoutingC;
     FloodingP.LinkStateRouting -> LinkStateRoutingC;
 
+    components new TimerMilliC() as FloodTimer;
+    FloodingP.FloodTimer -> FloodTimer;
+
     components PhysicalInterfaceC;
     FloodingP.PhysicalInterface -> PhysicalInterfaceC;
 }

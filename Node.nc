@@ -28,8 +28,11 @@ module Node{
 
 
    uses interface NeighborDiscovery;
+   uses interface Flooding;
    uses interface LinkStateRouting;
    uses interface TCP;
+   uses interface SocketApplication;
+
    uses interface PhysicalInterface;
 }
 
@@ -45,6 +48,8 @@ implementation{
       //start neighbor discovery at boot time
       call NeighborDiscovery.findNeighbors();
       call TCP.boot();
+      call Flooding.boot();
+      call SocketApplication.boot();
 
 
       dbg(GENERAL_CHANNEL, "Booted\n");
@@ -99,18 +104,49 @@ implementation{
       call TCP.establishSocketServer(srcPort);
    }
 
-   event void CommandHandler.setTestClient(uint16_t destAddr, uint16_t srcPort, uint16_t destPort ,uint8_t *payload){
+   event void CommandHandler.setTestClient(uint16_t destAddr, uint16_t srcPort, uint16_t destPort, uint16_t transfer){
+      uint16_t payload[511]; //allows for a transfer of up to 511 uint16_t values for a total of 1022 bytes
+      uint16_t i;
       //need to change this where we establish the client and put the payload in the send buffer
-      call TCP.establishSocketClient(destAddr, srcPort, destPort);
+      if (transfer > 511){
+         dbg(GENERAL_CHANNEL, "Transfer number too large, max is 511\n");
+         return;
+      }
+      for (i=0; i<transfer; i++){
+         payload[i]=i;
+      }
+      call TCP.establishSocketClientAndBuffer(destAddr, srcPort, destPort, payload, transfer*2);
    }
 
    event void CommandHandler.closeTestClient(uint16_t destAddr, uint16_t srcPort, uint16_t destPort){
-      call TCP.closeConnection(srcPort);
+      call TCP.closeConnection(srcPort, destAddr, destPort);
+      call TCP.printBufferAsINT(srcPort, destAddr, destPort, TRUE);
    }
 
    event void CommandHandler.setAppServer(){}
 
    event void CommandHandler.setAppClient(){}
+
+   event void TCP.connected(ConTup_t connection){}
+   event void TCP.dataReceived(ConTup_t connection, int length){}
+   event void TCP.closed(ConTup_t connection){}
+
+   event void CommandHandler.startServerApp(){
+      call SocketApplication.startServerApp();
+   }
+
+   event void CommandHandler.login(uint8_t port, char* username){
+      call SocketApplication.hello(port, username);
+   }
+   event void CommandHandler.msg(char* message){
+      call SocketApplication.BroadCast(message);
+   }
+   event void CommandHandler.whisper(char* destUsr, char* message){
+      call SocketApplication.Whisper(destUsr, message);
+   }
+   event void CommandHandler.listUsers(){
+      call SocketApplication.ListUsers();
+   }   
 
    
 

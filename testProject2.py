@@ -24,7 +24,7 @@ def main():
     s.addChannel(s.ROUTING_CHANNEL);
 
     # After sending a ping, simulate a little to prevent collision.
-    s.runTime(200);
+    s.runTime(400);
 
     s.neighborDMP(3);
     s.runTime(1);
@@ -48,6 +48,9 @@ def main():
     s.runTime(20);
 
     s.runTime(200);
+
+    s.routeDMP(4);
+    s.runTime(1);
 
     s.ping(4,7,"Test3");
     s.runTime(20);

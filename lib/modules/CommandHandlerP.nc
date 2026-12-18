@@ -26,6 +26,9 @@ implementation{
             uint8_t* buff;
             message_t *raw_msg;
             void *payload;
+            // For whisper command
+            char dest[30];
+            char text[100];
 
             // Pop message out of queue.
             raw_msg = call Queue.dequeue();
@@ -52,12 +55,12 @@ implementation{
                 dbg(COMMAND_CHANNEL, "Command Type: Ping\n");
                 signal CommandHandler.ping(buff[0], &buff[1]);
                 break;
-
+            //project 1 commands
             case CMD_NEIGHBOR_DUMP:
                 dbg(COMMAND_CHANNEL, "Command Type: Neighbor Dump\n");
                 signal CommandHandler.printNeighbors();
                 break;
-
+            //project 2 commands
             case CMD_LINKSTATE_DUMP:
                 dbg(COMMAND_CHANNEL, "Command Type: Link State Dump\n");
                 signal CommandHandler.printLinkState();
@@ -67,12 +70,11 @@ implementation{
                 dbg(COMMAND_CHANNEL, "Command Type: Route Table Dump\n");
                 signal CommandHandler.printRouteTable();
                 break;
-
+            //project 3 commands
             case CMD_TEST_CLIENT:
-                dbg(COMMAND_CHANNEL, "Command Type: Client Test\n");
-                signal CommandHandler.setTestClient(buff[0], buff[1], buff[2], &buff[3]);
+                dbg(COMMAND_CHANNEL, "Command Type: Client Test with transfer: %d\n", buff[4]<<8 | buff[3]);
+                signal CommandHandler.setTestClient(buff[0], buff[1], buff[2], buff[4]<<8 | buff[3]);
                 break;
-
             case CMD_TEST_SERVER:
                 dbg(COMMAND_CHANNEL, "Command Type: Server Test\n");
                 signal CommandHandler.setTestServer(buff[0]);
@@ -81,7 +83,29 @@ implementation{
                 dbg(COMMAND_CHANNEL, "Command Type: Client Close\n");
                 signal CommandHandler.closeTestClient(buff[0], buff[1], buff[2]);
                 break;
-
+            //project 4 commands
+            case CMD_LOGIN:
+                dbg(COMMAND_CHANNEL, "Command Type: Login\n");
+                signal CommandHandler.login(buff[0], (char*)&buff[1]);//port, username
+                break;
+            case CMD_MSG:
+                dbg(COMMAND_CHANNEL, "Command Type: Message\n");
+                signal CommandHandler.msg((char*)&buff[0]);//message
+                break;
+            case CMD_WHISPER:
+                dbg(COMMAND_CHANNEL, "Command Type: Whisper\n");
+                // Extract destination username and message from payload
+                sscanf((char*)buff, "%s %[^\r\n]", dest, text);
+                signal CommandHandler.whisper(dest, text);
+                break;
+            case CMD_LISTUSR:
+                dbg(COMMAND_CHANNEL, "Command Type: List Users\n");
+                signal CommandHandler.listUsers();
+                break;
+            case CMD_StartServerApp:
+                dbg(COMMAND_CHANNEL, "Command Type: Start Server App\n");
+                signal CommandHandler.startServerApp();
+                break;
             default:
                 dbg(COMMAND_CHANNEL, "CMD_ERROR: \"%d\" does not match any known commands.\n", msg->id);
                 break;

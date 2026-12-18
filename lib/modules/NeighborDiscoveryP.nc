@@ -31,9 +31,9 @@ implementation{
     uint16_t sequenceNum=0;
     
     //Statistical Variables
-    //alpha = 1/10 = 0.1
+    //alpha = 1/5 = 0.2
     const int alphaNumerator=1;
-    const int alphaDenomenator=10;
+    const int alphaDenominator=8;
 
     const int strengthThreshold=70;
 
@@ -41,7 +41,7 @@ implementation{
     int attemptedConnects=0;
 
     // signals
-    bool isInitialyStabalized=0;
+    bool isInitiallyStabilized=FALSE;
     int updatesSinceDestabilization=-1;
     int UPDATES_TO_STABILIZATION=20;
     bool isNeighborRemoved;
@@ -52,18 +52,20 @@ implementation{
 
 
     command void NeighborDiscovery.findNeighbors(){
-        
         call neighborTimer.startPeriodic(10000+ (call Random.rand16() %300));// forces a loop where the timer is fired every so often so search is called every so often
     }
 
     task void search(){
+        // dbg(NEIGHBOR_CHANNEL, "searching\n");
         sequenceNum++;
         //send to everyone
         setPackHeaders(&discoveryPack,TOS_NODE_ID, AM_BROADCAST_ADDR,1,PROTOCOL_PING,sequenceNum);
         call PhysicalInterface.send(discoveryPack, AM_BROADCAST_ADDR, PI_PROTOCOL_ND);
+        
     }
 
     event void neighborTimer.fired(){ //whenever the timer is called an event is called
+        // dbg(NEIGHBOR_CHANNEL, "Neighbor timer fired\n");
         post search();//whenever the event gets called call the task search
     }
 
@@ -82,11 +84,11 @@ implementation{
             currentEntry=call neighborTable.get(neighborIDS[i]);
             //integer algebra version of Exponentialy Weighted Moving Average
             //can be easily proven as equivalent to the normal equation if you represent alpha as n/d and use the distributive property
-            currentEntry.Entries[NT_STRENGTH]= (alphaNumerator*(currentEntry.Entries[NT_RESPONDED]*100) + (alphaDenomenator-alphaNumerator)*currentEntry.Entries[NT_STRENGTH])/alphaDenomenator; 
+            currentEntry.Entries[NT_STRENGTH]= (alphaNumerator*(currentEntry.Entries[NT_RESPONDED]*100) + (alphaDenominator-alphaNumerator)*currentEntry.Entries[NT_STRENGTH])/alphaDenominator; 
             // account for the fact that it is possible that you got more than one responce with one round
             currentEntry.Entries[NT_STRENGTH]=(currentEntry.Entries[NT_STRENGTH]>100) ? 100 : currentEntry.Entries[NT_STRENGTH];
             status = (currentEntry.Entries[NT_STRENGTH]>strengthThreshold) ? 1 : 0; //determine status
-            if (currentEntry.Entries[NT_STATUS]!=status && isInitialyStabalized){
+            if (currentEntry.Entries[NT_STATUS]!=status && isInitiallyStabilized){
                 signal NeighborDiscovery.destabilized();
                 isNeighborRemoved=(currentEntry.Entries[NT_STATUS]==1);//if it was once 1 and it changed it means we removed it
                 changedNeighbor=neighborIDS[i];
@@ -96,7 +98,7 @@ implementation{
             currentEntry.Entries[NT_RESPONDED] = 0; // reset responded
             call neighborTable.insert(neighborIDS[i], currentEntry);
         }
-        if(updatesSinceDestabilization>-1 && isInitialyStabalized){
+        if(updatesSinceDestabilization>-1 && isInitiallyStabilized){
             updatesSinceDestabilization++;
             if (updatesSinceDestabilization>UPDATES_TO_RESTABILIZATION){
                 updatesSinceDestabilization=-1;
@@ -134,10 +136,10 @@ implementation{
                 repliesSinceUpdate=0;
                 attemptedConnects++; //most categorically accurate representation of attempted connects: sequence number will be far ahead of this because of delay in responces 
             }
-            if (!isInitialyStabalized && attemptedConnects>UPDATES_TO_STABILIZATION){
+            if (!isInitiallyStabilized && attemptedConnects>UPDATES_TO_STABILIZATION){
                 // call NeighborDiscovery.printNeighbors();
                 signal NeighborDiscovery.initialStabilization();
-                isInitialyStabalized=TRUE;
+                isInitiallyStabilized=TRUE;
             }
         }
         
@@ -153,12 +155,12 @@ implementation{
         neighborIDS=call neighborTable.getKeys();
         numOfNeighbors=call neighborTable.size();
 
-        dbg(NEIGHBOR_CHANNEL, "| Neighbor List: %d\n", TOS_NODE_ID);
-        dbg(NEIGHBOR_CHANNEL, "| Source | Attempted Connects  |  Connects | Strength |  Status  |\n");
+        dbg(GENERAL_CHANNEL, "| Neighbor List: %d\n", TOS_NODE_ID);
+        dbg(GENERAL_CHANNEL, "| Source | Attempted Connects  |  Connects | Strength |  Status  |\n");
         for (i=0; i<numOfNeighbors; i++){
             currentEntry=call neighborTable.get(neighborIDS[i]);
             status=(currentEntry.Entries[NT_STATUS]) ? " Active " : "Disabled";
-            dbg(NEIGHBOR_CHANNEL, "|   %d    |          %d         |    %d     |    %d%%   | %s |\n",
+            dbg(GENERAL_CHANNEL, "|   %d    |          %d         |    %d     |    %d%%   | %s |\n",
                             neighborIDS[i], attemptedConnects, currentEntry.Entries[NT_CONNECTS], currentEntry.Entries[NT_STRENGTH], status);
         }
     }

@@ -18,22 +18,12 @@ implementation{
 
     command void PhysicalInterface.send(pack sendPIPack,  uint16_t dest, uint8_t sendPIProtocol){
         int i;
-        
         //set up PhysicalInterface header
         for (i=PACKET_MAX_PAYLOAD_SIZE-2; i>=0;i--){
-            sendPIPack.payload[i+1]=sendPIPack.payload[i];//move payload to the right one except last byte which gets overwritten
+            sendPIPack.payload[i+1]=sendPIPack.payload[i];//move payload to the right one except last byte which gets overwritten if there is something there
         }
         sendPIPack.payload[0]=sendPIProtocol;
-
-        if (sendPIProtocol==PI_PROTOCOL_ND){
-            call SimpleSend.send(sendPIPack, dest);
-        }
-        else if (sendPIProtocol==PI_PROTOCOL_FLD){
-            call SimpleSend.send(sendPIPack, dest);
-        }
-        else if(sendPIProtocol==PI_PROTOCOL_IP){
-            call SimpleSend.send(sendPIPack, dest);
-        }
+        call SimpleSend.send(sendPIPack, dest);
     }
     command void PhysicalInterface.receive(pack receivedPIPack){
         uint8_t receivedPIProtocol;

@@ -8,7 +8,7 @@ from TOSSIM import *
 from CommandMsg import *
 
 class TestSim:
-    moteids=[]
+    nodeIDs=[]
     # COMMAND TYPES
     CMD_PING = 0
     CMD_NEIGHBOR_DUMP = 1
@@ -16,6 +16,11 @@ class TestSim:
     CMD_TEST_CLIENT=4
     CMD_TEST_SERVER=5
     CMD_CLIENT_CLOSE=7
+    CMD_LOGIN = 8
+    CMD_MSG = 9
+    CMD_WHISPER = 10
+    CMD_LISTUSR = 11
+    CMD_StartServerApp = 12
 
     # CHANNELS - see includes/channels.h
     COMMAND_CHANNEL="command";
@@ -59,10 +64,10 @@ class TestSim:
             if s:
                 print(" ", s[0], " ", s[1], " ", s[2]);
                 self.r.add(int(s[0]), int(s[1]), float(s[2]))
-                if not int(s[0]) in self.moteids:
-                    self.moteids=self.moteids+[int(s[0])]
-                if not int(s[1]) in self.moteids:
-                    self.moteids=self.moteids+[int(s[1])]
+                if not int(s[0]) in self.nodeIDs:
+                    self.nodeIDs=self.nodeIDs+[int(s[0])]
+                if not int(s[1]) in self.nodeIDs:
+                    self.nodeIDs=self.nodeIDs+[int(s[1])]
 
     # Load a noise file and apply it.
     def loadNoise(self, noiseFile):
@@ -77,10 +82,10 @@ class TestSim:
             str1 = line.strip()
             if str1:
                 val = int(str1)
-            for i in self.moteids:
+            for i in self.nodeIDs:
                 self.t.getNode(i).addNoiseTraceReading(val)
 
-        for i in self.moteids:
+        for i in self.nodeIDs:
             print("Creating noise model for ",i);
             self.t.getNode(i).createNoiseModel()
 
@@ -92,7 +97,7 @@ class TestSim:
 
     def bootAll(self):
         i=0;
-        for i in self.moteids:
+        for i in self.nodeIDs:
             self.bootNode(i);
 
     def moteOff(self, nodeID):
@@ -129,13 +134,30 @@ class TestSim:
         self.sendCMD(self.CMD_ROUTE_DUMP, destination, "routing command");
     
     def testClient(self, srcAddr, destAddr, srcPort, destPort, transfer):
-        self.sendCMD(self.CMD_TEST_CLIENT, srcAddr, "{0}{1}{2}{3}".format(chr(destAddr), chr(srcPort), chr(destPort), transfer));
+        self.sendCMD(self.CMD_TEST_CLIENT, srcAddr, "{0}{1}{2}{3}".format(chr(destAddr), chr(srcPort), chr(destPort), chr(transfer)));
     
     def testServer(self, srcAddr, portNum):
         self.sendCMD(self.CMD_TEST_SERVER, srcAddr, "{0}".format(chr(portNum)));
     
     def clientClose(self, srcAddr, destAddr, srcPort, destPort):
         self.sendCMD(self.CMD_CLIENT_CLOSE, srcAddr, "{0}{1}{2}".format(chr(destAddr), chr(srcPort), chr(destPort)));
+    
+    def startServerApp(self):
+        self.sendCMD(self.CMD_StartServerApp, 1, "")
+    
+    def login(self, nodeID, port, username):
+        payload = chr(port) + username
+        self.sendCMD(self.CMD_LOGIN, nodeID, payload)
+
+    def broadcastMsg(self, nodeID, message):
+        self.sendCMD(self.CMD_MSG, nodeID, message)
+
+    def whisper(self, nodeID, destUsr, message):
+        payload = destUsr + " " + message
+        self.sendCMD(self.CMD_WHISPER, nodeID, payload)
+
+    def listUsers(self, nodeID):
+        self.sendCMD(self.CMD_LISTUSR, nodeID, "")  # no payload needed
 
     def addChannel(self, channelName, out=sys.stdout):
         print('Adding Channel', channelName);
