@@ -86,3 +86,21 @@ def main():
 if __name__ == '__main__':
     main()
 ```
+
+# My Implementation
+This repo contains my work for the CSE160 (Computer Networks) project at UC Merced. Starting from
+the skeleton above, I built a layered network stack in TinyOS/nesC, simulated with TOSSIM:
+
+* **Project 1 – Neighbor Discovery & Flooding:** nodes periodically discover their neighbors and
+  track link quality, and packets are flooded through the network with a cache that drops duplicates.
+* **Project 2 – Link State Routing:** nodes advertise link state, build a routing table with
+  Dijkstra's algorithm, and forward packets hop by hop through an IP layer. Routes are recomputed
+  when neighbors change.
+* **Project 3 – Transport (TCP):** a reliable transport layer with a three-way handshake,
+  sequence/ack numbers, send and receive buffers, flow control based on the advertised window,
+  retransmission timers, and connection teardown.
+* **Project 4 – Chat Application:** a client/server chat app built on my TCP sockets. It supports
+  `hello` (login), broadcast `msg`, `whisper` (private message), and `listUsr` (list online users).
+
+The test scripts (`testProject2.py`, `testProject3.py`, `testProject4.py`, etc.) run each part
+in simulation.
